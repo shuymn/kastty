@@ -64,7 +64,21 @@ spec:
     automated_security_fixes: false
     private_vulnerability_reporting: false
   rulesets:
-    - name: Default Branch Protection
+    - name: default
+      target: branch
+      enforcement: active
+      bypass_actors: []
+      conditions:
+        ref_name:
+          include:
+            - ~DEFAULT_BRANCH
+      rules:
+        non_fast_forward: true
+        deletion: true
+        creation: false
+        required_linear_history: false
+        required_signatures: false
+    - name: pull-request-gate
       target: branch
       enforcement: active
       bypass_actors:
@@ -80,7 +94,7 @@ spec:
           dismiss_stale_reviews_on_push: false
           require_code_owner_review: false
           require_last_push_approval: false
-          required_review_thread_resolution: false
+          required_review_thread_resolution: true
         required_status_checks:
           strict_required_status_checks_policy: false
           contexts:
@@ -96,12 +110,8 @@ spec:
               app: github-actions
             - context: Nix (ubuntu-latest)
               app: github-actions
-        non_fast_forward: true
-        update: false
-        deletion: true
-        creation: false
-        required_linear_history: false
-        required_signatures: false
+            - context: security / betterleaks
+              app: github-actions
   variables:
     - name: APP_ID
       value: "2935530"
