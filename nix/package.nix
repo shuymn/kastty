@@ -90,7 +90,7 @@ buildGoModule {
   pname = "kastty";
   inherit version src;
 
-  vendorHash = "sha256-kOFnVmD8Oag9qsRi0ImT7OQoBCj43kHaesRyXgpwWhE=";
+  vendorHash = "sha256-EPPSpRg7ZvTNjiHkD//dSzAdgNiPmiJR4EJJbpd1p4U=";
 
   # The same cgo setup as `make build`: the bundled pkg-config stand-in points go-libghostty at
   # the static library.
