@@ -4,13 +4,15 @@
   buildGoModule,
   stdenvNoCC,
   bun,
+  fzf,
+  less,
+  vim,
   writableTmpDirAsHomeHook,
   libghostty-vt,
   commit ? "",
 }:
 
 let
-  # tagpr adds each release at the top of CHANGELOG.md.
   version = lib.pipe ../CHANGELOG.md [
     builtins.readFile
     (lib.splitString "\n")
@@ -29,14 +31,11 @@ let
       ../go.sum
       ../internal
       ../package.json
-      ../scripts/pkg-config
       ../tsconfig.json
       ../web
     ];
   };
 
-  # The view's runtime dependencies. Development tools and the typescript peer are left out, so
-  # the hash does not depend on the platform and changes only with those dependencies.
   nodeModules = stdenvNoCC.mkDerivation {
     pname = "kastty-node-modules";
     inherit version src;
@@ -62,7 +61,7 @@ let
     # Fixup would patch the output and make its hash unstable.
     dontFixup = true;
 
-    outputHash = "sha256-/34J14l7orxvCUrCx5AmTaqzOgrTEyYr7AMv3WVABHw=";
+    outputHash = "sha256-ueRjVYYYziLyZfp6hbacBneF3R4a6DV8jYTzV0XM3KI=";
     outputHashMode = "recursive";
   };
 
@@ -90,20 +89,26 @@ buildGoModule {
   pname = "kastty";
   inherit version src;
 
-  vendorHash = "sha256-kOFnVmD8Oag9qsRi0ImT7OQoBCj43kHaesRyXgpwWhE=";
-
-  # The same cgo setup as `make build`: the bundled pkg-config stand-in points go-libghostty at
-  # the static library.
-  preConfigure = ''
-    cp -R ${web}/. web/dist
-    chmod -R u+w web/dist
-    export PKG_CONFIG=$PWD/scripts/pkg-config
-    export LIBGHOSTTY_VT_PREFIX=${libghostty-vt.dev}
-  '';
+  vendorHash = "sha256-U2xUilhExQtbvToTwLr7y4bMK1l4Bn6XO2m2SGiEgEE=";
 
   # GNU ld, lld and mold reject the compiler_rt.o that nixpkgs' Zig bundles into libghostty-vt.a
   # (relocations against an empty symbol); gold links it.
-  env = lib.optionalAttrs stdenv.hostPlatform.isLinux { CGO_LDFLAGS = "-fuse-ld=gold"; };
+  preConfigure = ''
+    cp -R ${web}/. web/dist
+    chmod -R u+w web/dist
+    export CGO_CFLAGS="-O2 -g -I${libghostty-vt.dev}/include"
+    export CGO_LDFLAGS="-O2 -g ${lib.optionalString stdenv.hostPlatform.isLinux "-fuse-ld=gold"} ${libghostty-vt.dev}/lib/libghostty-vt.a"
+  '';
+
+  nativeCheckInputs = [
+    bun
+    fzf
+    less
+    vim
+  ];
+  preCheck = ''
+    ln -s ${nodeModules} node_modules
+  '';
 
   ldflags = [
     "-s"

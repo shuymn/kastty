@@ -46,18 +46,16 @@
   ],
   "packageRules": [
     {
-      "description": "The flake's ghostty input follows GHOSTTY_COMMIT, which follows go-libghostty",
+      "description": "The flake's ghostty input follows GHOSTTY_COMMIT in scripts/libghostty-vt.sh, which is raised by hand because the C API differs between commits",
       "matchManagers": ["nix"],
       "matchDepNames": ["ghostty"],
       "enabled": false
     },
     {
-      "description": "GHOSTTY_COMMIT in scripts/libghostty-vt.sh must follow go-libghostty's pinned ghostty commit; `make lint` fails until they match",
-      "matchManagers": ["gomod"],
-      "matchPackageNames": ["go.mitchellh.com/libghostty"],
-      "prBodyNotes": [
-        "Set `GHOSTTY_COMMIT` in `scripts/libghostty-vt.sh` and the `ghostty` input in `flake.nix` to the `GIT_TAG` in go-libghostty's `CMakeLists.txt` at the new version, and run `nix flake lock`, before merging."
-      ]
+      "description": "The view needs the Kitty keyboard protocol and the write queue flush of xterm.js 6.1. Stay on the pinned beta until a stable 6.1 release",
+      "matchManagers": ["bun", "npm"],
+      "matchPackageNames": ["@xterm/xterm"],
+      "allowedVersions": "/^6\\.1\\.\\d+$/"
     },
     {
       "description": "Update the Bun pin in mise.toml together with @types/bun, as the shared preset does for .bun-version",
