@@ -1,4 +1,3 @@
-// Package cli parses kastty's command line (ADR 0015, ADR 0017).
 package cli
 
 import (
@@ -13,19 +12,16 @@ import (
 	"github.com/shuymn/kastty/internal/protocol"
 )
 
-// DefaultScrollback is the number of history lines kept by default.
 const DefaultScrollback = 50000
 
-// Options is a parsed command line.
 type Options struct {
 	Port       int
 	FontFamily string
 	Scrollback int
 	Open       bool
-	Argv       []string // command to run; defaults to $SHELL or /bin/sh
+	Argv       []string
 }
 
-// ErrHelp and ErrVersion ask the caller to print Usage or Version and exit 0.
 var (
 	ErrHelp    = errors.New("help requested")
 	ErrVersion = errors.New("version requested")
@@ -37,7 +33,6 @@ var (
 	errUnknownOption     = errors.New("unknown option")
 )
 
-// Usage is the help text.
 const Usage = `Usage: kastty [options] [--] [command [args...]]
 
 Browser-based terminal sharing tool
@@ -52,10 +47,8 @@ Options:
   --version             Show the version
 `
 
-// Parse parses args (without the program name). Errors other than ErrHelp and
-// ErrVersion describe invalid usage.
 func Parse(args []string, getenv func(string) string) (Options, error) {
-	opts := Options{Scrollback: DefaultScrollback, Open: true}
+	opts := Options{Open: true}
 	fs := flag.NewFlagSet("kastty", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.Usage = func() {}
@@ -107,7 +100,6 @@ func Parse(args []string, getenv func(string) string) (Options, error) {
 	return opts, nil
 }
 
-// setBool lets --open/--no-open take an explicit value while keeping their meaning.
 func setBool(dst *bool, v string, meaning bool) error {
 	b, err := strconv.ParseBool(v)
 	if err != nil {
@@ -126,8 +118,6 @@ func unknownFlag(err error) error {
 	return err
 }
 
-// Version formats the build version: "<version>+<short commit>", or
-// "dev+HEAD" for an unversioned build.
 func Version(version, commit string) string {
 	version = strings.TrimSpace(version)
 	if version == "" {

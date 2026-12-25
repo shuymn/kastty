@@ -1,4 +1,3 @@
-// Package server serves the view and the attach WebSocket (ADR 0002, ADR 0017).
 package server
 
 import (
@@ -20,24 +19,19 @@ import (
 	"github.com/shuymn/kastty/internal/session"
 )
 
-// MaxMessageBytes caps one inbound WebSocket message (input such as a paste).
 const MaxMessageBytes = 8 << 20
 
 const immutable = "public, max-age=31536000, immutable"
 
-// httpPort is the port browsers leave out of Host and Origin.
 const httpPort = 80
 
-// Server handles every HTTP request for one host.
 type Server struct {
 	host   *host.Host
 	token  []byte
-	hosts  []string // accepted Host headers, which are also the origins' hosts
+	hosts  []string
 	assets fs.FS
 }
 
-// New serves assets (the contents of web/dist) and attaches views to h's
-// sessions. port is the port the listener is bound to.
 func New(h *host.Host, token string, port int, assets fs.FS) *Server {
 	p := strconv.Itoa(port)
 	hosts := []string{"127.0.0.1:" + p, "localhost:" + p}
@@ -48,8 +42,6 @@ func New(h *host.Host, token string, port int, assets fs.FS) *Server {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// Host and Origin checks stop DNS rebinding and other sites' pages from
-	// reaching the server; they apply to every request.
 	if !s.validHost(r.Host) || !s.validOrigin(r.Header.Get("Origin")) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
@@ -75,8 +67,6 @@ func (s *Server) validHost(h string) bool {
 }
 
 func (s *Server) validOrigin(origin string) bool {
-	// Browsers always send Origin on WebSocket upgrades; other local clients
-	// may omit it and still need the token.
 	if origin == "" {
 		return true
 	}
@@ -122,8 +112,6 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, name, cacheCo
 	_, _ = w.Write(body) //nolint:gosec // G705: body is an embedded build asset, not request data
 }
 
-// authorized checks the subprotocols the view offered: it must speak
-// kastty.v1 and present the token as kastty.auth.<token>.
 func (s *Server) authorized(r *http.Request) bool {
 	var speaksV1, tokenOK bool
 	for _, header := range r.Header.Values("Sec-WebSocket-Protocol") {
@@ -152,8 +140,7 @@ func (s *Server) attach(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		Subprotocols: []string{protocol.Subprotocol},
-		// Same origins as validOrigin, enforced again by the library.
+		Subprotocols:   []string{protocol.Subprotocol},
 		OriginPatterns: s.hosts,
 	})
 	if err != nil {
@@ -213,7 +200,6 @@ func (s *Server) readLoop(
 	}
 }
 
-// wsConn adapts a WebSocket to session.Conn.
 type wsConn struct{ c *websocket.Conn }
 
 func (w wsConn) Write(ctx context.Context, binary bool, data []byte) error {

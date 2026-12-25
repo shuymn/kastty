@@ -1,6 +1,3 @@
-// Package host owns the sessions of one kastty process: the main session,
-// whose lifetime is the process's, and at most one editor session derived
-// from it (ADR 0005, ADR 0017).
 package host
 
 import (
@@ -19,11 +16,8 @@ import (
 	"github.com/shuymn/kastty/internal/session"
 )
 
-// MainID is the id of the main session (/attach/main).
 const MainID = "main"
 
-// Messages shown to the user when the editor cannot be opened.
-//
 //nolint:staticcheck // ST1005: they are sentences shown to the user as is
 var (
 	ErrEditorOpen     = errors.New("An editor overlay is already open")
@@ -34,42 +28,34 @@ var (
 	errEditorLaunch   = errors.New("Failed to launch editor")
 )
 
-// editorScrollback is the history kept for the editor's own terminal.
 const editorScrollback = 1000
 
-// defaultEditorAttachTimeout is Config.EditorAttachTimeout when unset.
 const defaultEditorAttachTimeout = 10 * time.Second
 
-// initialSize is used until the first view reports its size.
 var initialSize = protocol.Size{Cols: 80, Rows: 24} //nolint:mnd // the classic terminal size
 
-// Config configures a host.
 type Config struct {
-	Argv       []string // main command
-	Env        []string
-	Scrollback int // lines kept by the main session
-	View       protocol.ViewConfig
-	TempDir    string
-	Getenv     func(string) string
-	// EditorAttachTimeout ends an editor session no view attached to.
+	Argv                []string
+	Env                 []string
+	View                protocol.ViewConfig
+	TempDir             string
+	Getenv              func(string) string
 	EditorAttachTimeout time.Duration
 	Logger              *log.Logger
 }
 
-// Host is the set of sessions.
 type Host struct {
 	cfg     Config
 	main    *session.Session
-	reapers sync.WaitGroup // until each editor's temp file is removed
+	reapers sync.WaitGroup
 
-	mu        sync.Mutex
-	sessions  map[string]*session.Session
-	editor    *session.Session
-	editorSeq int
-	closing   bool // Shutdown started; no new sessions
+	mu         sync.Mutex
+	sessions   map[string]*session.Session
+	editorOpen bool
+	editorSeq  int
+	closing    bool
 }
 
-// Start runs the main command.
 func Start(cfg Config) (*Host, error) {
 	if cfg.Getenv == nil {
 		cfg.Getenv = os.Getenv
@@ -89,7 +75,7 @@ func Start(cfg Config) (*Host, error) {
 		Argv:       cfg.Argv,
 		Env:        cfg.Env,
 		Size:       initialSize,
-		Scrollback: cfg.Scrollback,
+		Scrollback: cfg.View.Scrollback,
 		View:       cfg.View,
 	})
 	if err != nil {
@@ -98,18 +84,14 @@ func Start(cfg Config) (*Host, error) {
 	return &Host{cfg: cfg, main: main, sessions: map[string]*session.Session{MainID: main}}, nil
 }
 
-// Main returns the main session.
 func (h *Host) Main() *session.Session { return h.main }
 
-// Session returns the session with the given id, or nil.
 func (h *Host) Session(id string) *session.Session {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.sessions[id]
 }
 
-// OpenEditor opens the main session's text in $VISUAL / $EDITOR as a new
-// editor session and returns its id. The error text is shown to the user.
 func (h *Host) OpenEditor(from *session.Session) (string, error) {
 	if from.Kind() != protocol.KindMain {
 		return "", ErrNotMainSession
@@ -119,7 +101,7 @@ func (h *Host) OpenEditor(from *session.Session) (string, error) {
 	if h.closing {
 		return "", ErrShuttingDown
 	}
-	if h.editor != nil {
+	if h.editorOpen {
 		return "", ErrEditorOpen
 	}
 	command, ok := editor.Resolve(h.cfg.Getenv)
@@ -147,8 +129,7 @@ func (h *Host) OpenEditor(from *session.Session) (string, error) {
 		Size:       h.main.Size(),
 		Scrollback: editorScrollback,
 		View:       h.cfg.View,
-		// Closing the overlay ends the editor.
-		OnIdle: func() { go ed.Kill() },
+		OnIdle:     func() { go ed.Kill() },
 	})
 	if err != nil {
 		h.removeTemp(path)
@@ -156,7 +137,7 @@ func (h *Host) OpenEditor(from *session.Session) (string, error) {
 		return "", errEditorLaunch
 	}
 	h.sessions[id] = ed
-	h.editor = ed
+	h.editorOpen = true
 	h.reapers.Add(1)
 	go h.reapEditor(ed, path)
 	time.AfterFunc(h.cfg.EditorAttachTimeout, func() {
@@ -167,9 +148,6 @@ func (h *Host) OpenEditor(from *session.Session) (string, error) {
 	return id, nil
 }
 
-// Shutdown ends every session, killing commands still running, then gives
-// each session's views up to grace to receive the rest of the output and the
-// exit message.
 func (h *Host) Shutdown(grace time.Duration) {
 	h.mu.Lock()
 	h.closing = true
@@ -185,14 +163,12 @@ func (h *Host) Shutdown(grace time.Duration) {
 				s.Kill()
 			}
 			<-s.Done()
-			// The grace starts once the session ended: killing it may take a while.
 			ctx, cancel := context.WithTimeout(context.Background(), grace)
 			defer cancel()
 			s.WaitViews(ctx)
 		})
 	}
 	wg.Wait()
-	// The editor's temp file holds the terminal text: remove it before exiting.
 	h.reapers.Wait()
 }
 
@@ -201,9 +177,7 @@ func (h *Host) reapEditor(ed *session.Session, path string) {
 	h.removeTemp(path)
 	h.reapers.Done()
 	h.mu.Lock()
-	if h.editor == ed {
-		h.editor = nil
-	}
+	h.editorOpen = false
 	h.mu.Unlock()
 	forget := func() {
 		h.mu.Lock()
@@ -214,8 +188,6 @@ func (h *Host) reapEditor(ed *session.Session, path string) {
 		forget()
 		return
 	}
-	// The overlay may still be on its way, e.g. when the editor command failed
-	// at once: keep the id so it learns the exit code instead of a 404.
 	time.AfterFunc(h.cfg.EditorAttachTimeout, forget)
 }
 
