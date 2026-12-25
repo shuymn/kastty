@@ -17,8 +17,6 @@ import (
 	"github.com/shuymn/kastty/internal/vt"
 )
 
-// fakeConn records frames like a browser would receive them. A gate, when
-// set, blocks writes to simulate a slow connection.
 type fakeConn struct {
 	mu     sync.Mutex
 	frames []recorded
@@ -72,7 +70,6 @@ func (c *fakeConn) snapshot() ([]recorded, bool) {
 	return append([]recorded(nil), c.frames...), c.closed
 }
 
-// waitFor polls the received frames until cond holds.
 func (c *fakeConn) waitFor(
 	t *testing.T,
 	what string,
@@ -113,8 +110,6 @@ func controls(frames []recorded) []protocol.HostMessage {
 	return out
 }
 
-// screen replays frames into a VT the way the browser view does and returns
-// its plain text, so tests can compare what a viewer would see.
 func screen(t *testing.T, frames []recorded) string {
 	t.Helper()
 	var m *vt.Mirror
@@ -241,8 +236,6 @@ func TestAttachSendsHandshakeAndSnapshotBeforeLiveOutput(t *testing.T) {
 }
 
 func TestQueryIsAnsweredOnceWhateverTheNumberOfViews(t *testing.T) {
-	// The program asks for the cursor position, then reports how many bytes of
-	// reply it received.
 	s := start(
 		t,
 		`stty raw -echo; read _; printf '\033[6n'; sleep 1; n=$(dd bs=256 count=1 2>/dev/null | wc -c); printf '\r\nreply-bytes=%d\r\n' $n; sleep 30`,
@@ -251,10 +244,9 @@ func TestQueryIsAnsweredOnceWhateverTheNumberOfViews(t *testing.T) {
 	_, _ = attach(t, s)
 	_, _ = attach(t, s)
 	time.Sleep(200 * time.Millisecond)
-	s.Input(v1, []byte("\n")) // raw mode: read needs a literal newline
+	s.Input(v1, []byte("\n"))
 	frames := c1.waitFor(t, "reply count", hasText("reply-bytes="))
 	got := screen(t, frames)
-	// One reply is ESC [ row ; col R = 6 bytes for a single-digit position.
 	if !strings.Contains(got, "reply-bytes=6") {
 		t.Fatalf("screen = %q, want exactly one 6-byte reply", got)
 	}
@@ -289,7 +281,7 @@ func TestSlowViewIsResyncedWithASnapshotAndOthersKeepStreaming(t *testing.T) {
 	s := start(
 		t,
 		`read _; i=0; while [ $i -lt 3000 ]; do printf 'line %d xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n' $i; i=$((i+1)); done; printf 'END\n'; sleep 30`,
-		func(o *Options) { o.HighWater = 4 << 10 },
+		func(o *Options) { o.HighWater, o.Scrollback = 4<<10, 10000 },
 	)
 	fast, cf := attach(t, s)
 	_, slow := attach(t, s)
@@ -308,7 +300,6 @@ func TestSlowViewIsResyncedWithASnapshotAndOthersKeepStreaming(t *testing.T) {
 	slow.waitFor(t, "slow view resync", func(f []recorded, _ bool) bool {
 		return slices.Contains(controls(f), protocol.HostMessage(protocol.Snapshot{}))
 	})
-	// Let anything queued after the resync drain, then compare what both see.
 	time.Sleep(300 * time.Millisecond)
 	slowFrames, _ := slow.snapshot()
 	if a, b := screen(t, fastFrames), screen(t, slowFrames); a != b {
@@ -369,9 +360,6 @@ func TestOnIdleRunsWhenTheLastViewDetaches(t *testing.T) {
 }
 
 func TestQueryRepliesDoNotStallOutputWhileAPasteIsBlocked(t *testing.T) {
-	// Every pasted line makes the command print a cursor position query. The
-	// paste is larger than the tty input queue, so it waits for the command to
-	// read, while the command waits for its output (and the replies) to drain.
 	s := start(t, `stty -echo; while IFS= read -r l; do printf '%s\033[6n\n' "$l"; done`)
 	v, conn := attach(t, s)
 	var paste strings.Builder
@@ -498,7 +486,7 @@ func TestCoalesceJoinsConsecutiveOutputUpToTheCap(t *testing.T) {
 }
 
 func TestInputStopsWaitingOnceTheViewIsGone(t *testing.T) {
-	s := start(t, `sleep 30`) // never reads its input
+	s := start(t, `sleep 30`)
 	v, _ := attach(t, s)
 	done := make(chan struct{})
 	go func() {
@@ -506,7 +494,7 @@ func TestInputStopsWaitingOnceTheViewIsGone(t *testing.T) {
 		close(done)
 	}()
 	time.Sleep(200 * time.Millisecond)
-	v.fail() // e.g. the writer found the connection closed
+	v.fail()
 	select {
 	case <-done:
 	case <-time.After(2 * time.Second):
