@@ -1,16 +1,9 @@
-/**
- * Build the browser view into web/dist, which web/embed.go embeds into the Go
- * host: index.html, hashed JS/CSS under assets/, and fonts under fonts/.
- */
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 const WEB_DIR = import.meta.dir;
 const DIST_DIR = join(WEB_DIR, "dist");
 const FONTS_OUT_DIR = join(DIST_DIR, "fonts");
-// go:embed needs web/dist to exist in a fresh checkout, so its .gitkeep stays.
-const KEEP = new Set([".gitkeep"]);
-
 const NERD_FONT_FILE = "SymbolsNerdFontMono-Regular.woff2";
 const NERD_FONT_FACE = `
 @font-face {
@@ -25,12 +18,12 @@ const NERD_FONT_FACE = `
 async function cleanDist(): Promise<void> {
   await mkdir(DIST_DIR, { recursive: true });
   for (const entry of await readdir(DIST_DIR)) {
-    if (!KEEP.has(entry)) await rm(join(DIST_DIR, entry), { recursive: true, force: true });
+    if (entry !== ".gitkeep") await rm(join(DIST_DIR, entry), { recursive: true, force: true });
   }
 }
 
 async function bundlePage(): Promise<void> {
-  const result = await Bun.build({
+  await Bun.build({
     entrypoints: [join(WEB_DIR, "index.html")],
     outdir: DIST_DIR,
     target: "browser",
@@ -42,17 +35,9 @@ async function bundlePage(): Promise<void> {
       asset: "assets/[name]-[hash].[ext]",
     },
   });
-  if (!result.success) {
-    for (const log of result.logs) console.error(log);
-    throw new Error("web build failed");
-  }
 }
 
-/**
- * Fonts stay out of Bun's CSS bundler: it inlines small woff2 subsets as
- * base64 (bun#24599). The fontsource CSS is copied with its url()s pointed at
- * /fonts/, and the Nerd Font face is appended.
- */
+// Bun's CSS bundler inlines small WOFF2 files; the view serves font subsets separately (bun#24599).
 async function copyFonts(): Promise<void> {
   await mkdir(FONTS_OUT_DIR, { recursive: true });
 

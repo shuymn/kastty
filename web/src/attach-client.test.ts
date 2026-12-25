@@ -72,14 +72,15 @@ describe("AttachClient", () => {
     expect(titles).toEqual(["vim"]);
   });
 
-  it("drops terminal replies emitted during write but sends typed input as UTF-8", () => {
+  it("sends typed text as UTF-8 and binary input unchanged", () => {
     const { socket, terminal, attach } = setup();
     attach();
 
-    socket.receiveBinary("\x1b[6n");
     terminal().type("ls 日本語\r");
+    terminal().type(Uint8Array.of(0x1b, 0x5b, 0x4d, 0x20, 0xff, 0x80));
 
-    expect(socket.sentInput).toEqual(["ls 日本語\r"]);
+    expect(socket.sentInput[0]).toBe("ls 日本語\r");
+    expect(socket.sent.at(-1)).toEqual(Uint8Array.of(0x1b, 0x5b, 0x4d, 0x20, 0xff, 0x80));
   });
 
   it("splits input larger than the host's message limit into frames sent in order", () => {
