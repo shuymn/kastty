@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// readAll reads until the PTY is closed and returns everything read.
 func readAll(t *testing.T, p *PTY) string {
 	t.Helper()
 	done := make(chan struct{})
@@ -78,7 +77,6 @@ func TestStartsWithRequestedSizeAndResizes(t *testing.T) {
 }
 
 func TestSessionEndsWhenCommandExitsEvenIfBackgroundJobHoldsTerminal(t *testing.T) {
-	// The job ignores the hangup and keeps the terminal open; only Close can end the read.
 	p := start(t, `(trap '' HUP; sleep 30) & echo started`, 80, 24)
 	if err := p.master.SetReadDeadline(time.Time{}); err != nil {
 		t.Fatalf("the master is not pollable, so Close cannot interrupt a pending Read: %v", err)

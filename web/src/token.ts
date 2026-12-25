@@ -3,22 +3,17 @@ export const TOKEN_STORAGE_KEY = "kastty.token";
 export interface TokenEnvironment {
   location: Pick<Location, "hash" | "pathname" | "search">;
   history: Pick<History, "replaceState">;
-  /** Resolved lazily: reading `window.sessionStorage` itself throws when storage is blocked. */
+  // Accessing sessionStorage can throw when the browser blocks storage.
   storage: () => Pick<Storage, "getItem" | "setItem">;
 }
 
-/**
- * Resolve the attach token (ADR 0017). The CLI opens `/#<token>` so the token
- * never reaches the server log or a Referer; it is kept in sessionStorage for
- * reloads and removed from the address bar. Returns null when there is none.
- */
 export function resolveToken(env: TokenEnvironment): string | null {
   const fromHash = env.location.hash.slice(1);
   if (fromHash) {
     try {
       env.storage().setItem(TOKEN_STORAGE_KEY, fromHash);
     } catch {
-      // Without storage the token still works until the next reload.
+      // The fragment still supplies the token when browser storage is blocked.
     }
     env.history.replaceState(null, "", env.location.pathname + env.location.search);
     return fromHash;

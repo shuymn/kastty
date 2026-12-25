@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted（スナップショットの extras とスクロールバックの換算は [0019](0019-direct-libghostty-vt-pty-and-xterm-view.md) により Superseded）
 
 Supersedes: [0002](0002-localhost-only-security-model.md) のトークンを HTTP / WS の双方で検証する部分、[0004](0004-websocket-protocol-design.md)（接続口とメッセージ）、[0005](0005-blocking-command-pty-lifecycle.md) のリプレイバッファに関する部分、[0007](0007-url-query-token.md)、[0013](0013-multi-client-shared-session.md) のサイズの扱い、[0014](0014-align-replay-buffer-with-scrollback.md)、[0016](0016-editor-overlay-pty.md) の `/editor-ws` と本文アップロード
 
@@ -39,7 +39,7 @@ kastty が終了するときは、すべての Session を終わらせてから�
 
 ### スナップショット
 
-VT ミラーの Formatter で VT 形式を出力する。extras は modes / scrolling region / tabstops / keyboard / cursor / style / hyperlink / kitty keyboard / charsets を有効にし、palette は無効にする（ghostty-web 0.4.0 が OSC 4 の `rgb:` 形式を解釈できないため）。
+VT ミラーの Formatter で VT 形式を出力する。extras は modes / scrolling region / tabstops / keyboard / cursor / style / hyperlink / kitty keyboard / charsets を有効にし、palette は無効にする（ghostty-web 0.4.0 が OSC 4 の `rgb:` 形式を解釈できないため。[0019](0019-direct-libghostty-vt-pty-and-xterm-view.md) で有効にし、復元する状態も加えた）。
 
 - 代替画面のときは、バイナリスナップショットで複製した Terminal に `CSI ? 1049 l` を書いて主画面に戻し、その VT 出力を先に置く。続く代替画面の VT 出力は先頭でモード（`?1049h` を含む）を出すため、主画面のカーソルが保存され、代替画面の内容が新しい代替画面に描かれる
 - 最後にタイトルを `OSC 2 ; <title> ST` で付ける（Formatter はタイトルを出さない）
@@ -98,8 +98,8 @@ View → ホスト:
 
 ### 設定
 
-- `--scrollback <lines>` は VT ミラーのスクロールバック上限（行数）にそのまま使う。libghostty-vt はページ単位で確保するため、実際に保持する行数は指定以上になる
-- ブラウザ側の ghostty-web の `scrollback` はバイト容量なので、ビューが `attached.view.scrollback` から換算する
+- `--scrollback <lines>` は VT ミラーのスクロールバック上限（行数）にそのまま使う。libghostty-vt はページ単位で捨てるため、実際に保持する行数は指定と 1 ページ分ほど異なる（[0019](0019-direct-libghostty-vt-pty-and-xterm-view.md)）
+- ブラウザ側の ghostty-web の `scrollback` はバイト容量なので、ビューが `attached.view.scrollback` から換算する（[0019](0019-direct-libghostty-vt-pty-and-xterm-view.md) で xterm.js に置き換え、行数をそのまま渡す）
 - `--replay-buffer-bytes` は廃止する
 
 ## Consequences

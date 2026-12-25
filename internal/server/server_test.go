@@ -31,20 +31,19 @@ var assets = fstest.MapFS{
 }
 
 type testServer struct {
-	base string // http://127.0.0.1:<port>
+	base string
 	host *host.Host
 }
 
 func start(t *testing.T, script string, env map[string]string) *testServer {
 	t.Helper()
 	h, err := host.Start(host.Config{
-		Argv:       []string{"/bin/sh", "-c", script},
-		Env:        os.Environ(),
-		Scrollback: 1000,
-		View:       protocol.ViewConfig{Scrollback: 1000},
-		TempDir:    t.TempDir(),
-		Getenv:     func(k string) string { return env[k] },
-		Logger:     log.New(io.Discard, "", 0),
+		Argv:    []string{"/bin/sh", "-c", script},
+		Env:     os.Environ(),
+		View:    protocol.ViewConfig{Scrollback: 1000},
+		TempDir: t.TempDir(),
+		Getenv:  func(k string) string { return env[k] },
+		Logger:  log.New(io.Discard, "", 0),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -122,8 +121,6 @@ func (s *testServer) attach(t *testing.T, id string) *websocket.Conn {
 	return c
 }
 
-// next reads frames until a control message matching want arrives, returning
-// the text of the binary frames seen on the way.
 func next[T protocol.HostMessage](t *testing.T, c *websocket.Conn) (T, string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -286,7 +283,7 @@ func TestAttachedViewReceivesStateAndControlsTheTerminal(t *testing.T) {
 	if attached.Session != (protocol.SessionInfo{ID: "main", Kind: protocol.KindMain}) {
 		t.Fatalf("attached = %+v", attached)
 	}
-	readBinaryUntil(t, c, "ready") // snapshot
+	readBinaryUntil(t, c, "ready")
 
 	ctx := context.Background()
 	_ = c.Write(

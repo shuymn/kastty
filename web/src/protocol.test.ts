@@ -6,7 +6,6 @@ interface Fixtures {
   viewToHost: { valid: { raw: string; message: ViewMessage }[]; invalid: string[] };
 }
 
-// Shared with the Go decoder so both ends agree on the wire format.
 const fixtures: Fixtures = await Bun.file(
   new URL("../../internal/protocol/testdata/messages.json", import.meta.url),
 ).json();

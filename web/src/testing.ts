@@ -1,12 +1,12 @@
-// Test doubles for the browser WebSocket and the ghostty terminal.
-import type { AttachSocket, TerminalConfig, TerminalView } from "./attach-client.ts";
+import type { AttachSocket, TerminalConfig, TerminalInput, TerminalView } from "./attach-client.ts";
 import type { Size } from "./protocol.ts";
 
 const decoder = new TextDecoder();
+const encoder = new TextEncoder();
 
 export class FakeSocket implements AttachSocket {
   binaryType: BinaryType = "blob";
-  readyState = 1;
+  readyState: number = WebSocket.OPEN;
   onmessage: ((event: MessageEvent) => void) | null = null;
   onclose: ((event: CloseEvent) => void) | null = null;
   readonly sent: (string | Uint8Array)[] = [];
@@ -25,12 +25,10 @@ export class FakeSocket implements AttachSocket {
     this.closeRequested = true;
   }
 
-  /** Text frames that were sent, decoded. */
   get sentText(): string[] {
     return this.sent.filter((frame): frame is string => typeof frame === "string");
   }
 
-  /** Binary frames that were sent, as UTF-8 text. */
   get sentInput(): string[] {
     return this.sent.filter((frame) => frame instanceof Uint8Array).map((frame) => decoder.decode(frame));
   }
@@ -40,12 +38,11 @@ export class FakeSocket implements AttachSocket {
   }
 
   receiveBinary(text: string): void {
-    this.onmessage?.({ data: new TextEncoder().encode(text).buffer } as MessageEvent);
+    this.onmessage?.({ data: encoder.encode(text).buffer } as MessageEvent);
   }
 
-  /** The connection ends (host closed it, or the close requested by the view completed). */
   closeFromHost(): void {
-    this.readyState = 3;
+    this.readyState = WebSocket.CLOSED;
     this.onclose?.({} as CloseEvent);
   }
 }
@@ -60,17 +57,11 @@ export function socketFactory() {
   return { sockets, createSocket };
 }
 
-const DSR_CURSOR_POSITION = "\x1b[6n";
-
-/**
- * Behaves like ghostty-web where it matters to the client: write() answers a
- * cursor position query by emitting onData synchronously.
- */
 export class FakeTerminal implements TerminalView {
   proposal: Size | undefined = { cols: 100, rows: 30 };
   focused = false;
   disposed = false;
-  private dataListener: ((data: string) => void) | null = null;
+  private inputListener: ((data: TerminalInput) => void) | null = null;
   private resizeListener: (() => void) | null = null;
 
   constructor(
@@ -81,9 +72,7 @@ export class FakeTerminal implements TerminalView {
   }
 
   write(data: Uint8Array): void {
-    const text = decoder.decode(data);
-    this.log.push(`write ${text}`);
-    if (text.includes(DSR_CURSOR_POSITION)) this.dataListener?.("\x1b[1;1R");
+    this.log.push(`write ${decoder.decode(data)}`);
   }
 
   reset(): void {
@@ -102,8 +91,8 @@ export class FakeTerminal implements TerminalView {
     return this.proposal;
   }
 
-  onData(listener: (data: string) => void): void {
-    this.dataListener = listener;
+  onInput(listener: (data: TerminalInput) => void): void {
+    this.inputListener = listener;
   }
 
   onContainerResize(listener: () => void): void {
@@ -114,12 +103,10 @@ export class FakeTerminal implements TerminalView {
     this.disposed = true;
   }
 
-  /** The user types or pastes. */
-  type(data: string): void {
-    this.dataListener?.(data);
+  type(data: TerminalInput): void {
+    this.inputListener?.(data);
   }
 
-  /** The container changed size; the debounced observer fires. */
   containerResized(proposal: Size | undefined): void {
     this.proposal = proposal;
     this.resizeListener?.();

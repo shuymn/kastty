@@ -1,12 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Fetch the pinned NerdFontsSymbolsOnly release (or a CLI-specified version),
-# convert to WOFF2,
-# and place it in web/fonts/.
-#
-# Requirements: gh, tar, uv (for fonttools/brotli)
-
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEST_DIR="$REPO_ROOT/web/fonts"
 FONT_NAME="SymbolsNerdFontMono-Regular"
@@ -17,7 +11,6 @@ NERD_FONTS_VERSION="3.5.1"
 FONTTOOLS_VERSION="4.69.1"
 BROTLI_VERSION="1.2.1"
 
-# Resolve version
 if [[ "${1:-}" =~ ^v?[0-9] ]]; then
   VERSION="${1#v}"
 else
@@ -28,7 +21,6 @@ echo "Version: v${VERSION}"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-# Download & extract
 echo "Downloading ${NERD_FONTS_ARCHIVE} from ${NERD_FONTS_REPO} v${VERSION}..."
 gh release download "v${VERSION}" \
   --repo "$NERD_FONTS_REPO" \
@@ -36,7 +28,6 @@ gh release download "v${VERSION}" \
   --output - \
   | tar -xJf - -C "$WORK"
 
-# Convert TTF → WOFF2 using fonttools via uv
 echo "Converting TTF to WOFF2..."
 uv run --no-project --with "fonttools==${FONTTOOLS_VERSION}" --with "brotli==${BROTLI_VERSION}" python3 -c "
 from fontTools.ttLib import TTFont
@@ -45,7 +36,6 @@ font.flavor = 'woff2'
 font.save('$WORK/${FONT_NAME}.woff2')
 "
 
-# Place files
 cp "$WORK/${FONT_NAME}.woff2" "$DEST_DIR/"
 cp "$WORK/LICENSE" "$DEST_DIR/NerdFontsSymbolsOnly-LICENSE"
 

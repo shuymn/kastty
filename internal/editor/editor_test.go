@@ -32,11 +32,10 @@ func TestResolvePrefersVisualThenEditor(t *testing.T) {
 func TestArgvKeepsEditorArgumentsAndNeverReparsesThePath(t *testing.T) {
 	dir := t.TempDir()
 	out := filepath.Join(dir, "args")
-	// A hostile file name must reach the editor as one literal argument.
 	path := filepath.Join(dir, `x"; touch pwned; ".txt`)
 	argv := Argv(`printf '%s\n' --flag >`+out, path)
 	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Dir = dir // where an injected `touch pwned` would land
+	cmd.Dir = dir
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
 	}

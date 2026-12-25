@@ -7,7 +7,7 @@ reconcile:
   labels: authoritative
   rulesets: authoritative
 spec:
-  description: Share a terminal in the browser. A Go host keeps the terminal state with libghostty-vt, and ghostty-web renders it.
+  description: Share a terminal in the browser. A Go host keeps the terminal state with libghostty-vt, and xterm.js renders it.
   visibility: public
   archived: false
   topics:

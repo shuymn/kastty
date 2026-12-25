@@ -1,10 +1,3 @@
-/**
- * Attach protocol (ADR 0017). Binary frames carry terminal bytes; text frames
- * carry JSON control messages discriminated by `t`. The validators mirror
- * internal/protocol and are checked against the shared fixtures in
- * internal/protocol/testdata/messages.json.
- */
-
 export const SUBPROTOCOL = "kastty.v1";
 export const AUTH_SUBPROTOCOL_PREFIX = "kastty.auth.";
 export const MAX_DIMENSION = 65535;
@@ -21,7 +14,6 @@ export interface Size {
 
 export interface ViewConfig {
   fontFamily: string;
-  /** Scrollback in lines (`--scrollback`). */
   scrollback: number;
 }
 
@@ -70,11 +62,6 @@ function size(fields: Fields, path = ""): Size {
   };
 }
 
-/**
- * Parse a host-to-view text frame. Unknown `t` values and mistyped fields
- * throw {@link ProtocolError} instead of being ignored; unknown extra fields
- * are dropped, as the Go decoder does.
- */
 export function parseHostMessage(raw: string): HostMessage {
   let value: unknown;
   try {
@@ -118,7 +105,6 @@ export function parseHostMessage(raw: string): HostMessage {
   throw new ProtocolError(`unknown host message "${t}"`);
 }
 
-/** Encode a view-to-host text frame with the canonical key order. */
 export function encodeViewMessage(message: ViewMessage): string {
   switch (message.t) {
     case "resize":

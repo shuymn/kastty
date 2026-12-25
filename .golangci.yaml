@@ -68,6 +68,11 @@ linters:
       - linters:
           - bodyclose
         path: _test\.go
+      # gocritic reads the pointer checks cgo generates around out parameters.
+      - linters:
+          - gocritic
+        path: internal/vt/ghostty/
+        text: dupSubExpr
 formatters:
   enable:
     - gci

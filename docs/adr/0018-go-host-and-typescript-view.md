@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted（PTY と VT の採用、go-libghostty に合わせた libghostty-vt のビルド、ビューの描画エンジンは [0019](0019-direct-libghostty-vt-pty-and-xterm-view.md) により Superseded）
 
 Supersedes: [0001](0001-tech-stack-bun-hono-ghostty-web.md) の Runtime と PTY の部分、[0008](0008-remove-hono-use-bun-native.md)、[0009](0009-replace-bun-terminal-with-bun-pty.md)、[0010](0010-bundled-fonts-m-plus-1-code-and-nerd-fonts.md) の配信とアセット生成の部分、[0015](0015-standardize-cli-parsing-with-commander.md)
 
@@ -30,9 +30,9 @@ G1 の PoC で、go-libghostty（`go.mitchellh.com/libghostty`）経由の libgh
 
 | 役割 | 採用 | 理由 |
 |---|---|---|
-| PTY | `github.com/creack/pty` | PTY をファイルとして扱い、バイト列のまま読み書きできる。終了状態は `os/exec` から得る |
+| PTY | `github.com/creack/pty`（[0019](0019-direct-libghostty-vt-pty-and-xterm-view.md) で `golang.org/x/sys/unix` に変更） | PTY をファイルとして扱い、バイト列のまま読み書きできる。終了状態は `os/exec` から得る |
 | HTTP / WebSocket | `net/http` + `github.com/coder/websocket` | 書き込みの完了をホストが待てるので、送信キューと lagging（[0017](0017-host-owned-terminal-state.md)）を明示的に制御できる |
-| VT | `go.mitchellh.com/libghostty`（go-libghostty） | libghostty-vt の cgo バインディング。libghostty-vt は libc にしか依存しないので静的リンクする |
+| VT | `go.mitchellh.com/libghostty`（go-libghostty。[0019](0019-direct-libghostty-vt-pty-and-xterm-view.md) で C API の直接利用に変更） | libghostty-vt の cgo バインディング。libghostty-vt は libc にしか依存しないので静的リンクする |
 
 - main パッケージは `./cmd/kastty` とする。バージョンは `-ldflags "-X main.version=<v> -X main.commit=<sha>"` で埋め込み、`kastty --version` は `<version>+<sha の先頭 7 文字>`（未設定なら `dev+HEAD`）を出力する
 - CLI 引数は Go で解析する。オプションは `--port`、`--font-family`、`--scrollback`、`--open` / `--no-open`、`-h` / `--help`、`--version` で、起動するコマンドはオプションの後に `[--] command [args...]` で渡す（省略時は `$SHELL`、なければ `/bin/sh`）

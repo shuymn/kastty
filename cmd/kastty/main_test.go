@@ -18,7 +18,6 @@ import (
 	"github.com/shuymn/kastty/internal/protocol"
 )
 
-// binary builds kastty once for the end-to-end tests below.
 var binary = func() func(t *testing.T) string {
 	var path string
 	return func(t *testing.T) string {
@@ -43,7 +42,6 @@ var binary = func() func(t *testing.T) string {
 
 var urlPattern = regexp.MustCompile(`^http://127\.0\.0\.1:(\d+)/#([0-9a-f]{32})$`)
 
-// launch starts kastty and returns the process and the URL it printed.
 func launch(t *testing.T, args ...string) (*exec.Cmd, []string) {
 	t.Helper()
 	cmd := exec.Command(binary(t), append([]string{"--no-open"}, args...)...)

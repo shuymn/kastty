@@ -1,6 +1,3 @@
-// Package protocol defines the attach protocol between the host and its views
-// (ADR 0017). Binary WebSocket frames carry terminal bytes; text frames carry
-// the JSON control messages defined here, discriminated by "t".
 package protocol
 
 import (
@@ -10,13 +7,10 @@ import (
 	"math"
 )
 
-// Subprotocol is the WebSocket subprotocol the host selects.
 const Subprotocol = "kastty.v1"
 
-// AuthSubprotocolPrefix prefixes the token a view offers as a second subprotocol.
 const AuthSubprotocolPrefix = "kastty.auth."
 
-// Kind is the kind of a session.
 type Kind string
 
 const (
@@ -24,25 +18,20 @@ const (
 	KindEditor Kind = "editor"
 )
 
-// SessionInfo identifies a session in an attached message.
 type SessionInfo struct {
 	ID   string `json:"id"`
 	Kind Kind   `json:"kind"`
 }
 
-// Size is a terminal size in cells.
 type Size struct {
 	Cols int `json:"cols"`
 	Rows int `json:"rows"`
 }
 
-// ViewConfig is display configuration the view applies to its terminal.
 type ViewConfig struct {
 	FontFamily string `json:"fontFamily"`
 	Scrollback int    `json:"scrollback"`
 }
-
-// Host-to-view messages. Each marshals with its "t" discriminant.
 
 type Attached struct {
 	Session SessionInfo
@@ -63,7 +52,6 @@ type Error struct{ Message string }
 
 type Exit struct{ Code int }
 
-// HostMessage is any message the host sends.
 type HostMessage interface{ hostMessage() }
 
 func (Attached) hostMessage() {}
@@ -74,28 +62,30 @@ func (Editor) hostMessage()   {}
 func (Error) hostMessage()    {}
 func (Exit) hostMessage()     {}
 
-// View-to-host messages.
-
 type Resize struct{ Size Size }
 
 type OpenEditor struct{}
 
-// ViewMessage is any control message a view sends.
 type ViewMessage interface{ viewMessage() }
 
 func (Resize) viewMessage()     {}
 func (OpenEditor) viewMessage() {}
 
-// MaxDimension is the largest accepted column or row count.
 const MaxDimension = 65535
 
-// MaxScrollback is the largest view.scrollback a view accepts (int32).
 const MaxScrollback = 1<<31 - 1
 
-// ErrInvalid wraps every decoding failure.
 var ErrInvalid = errors.New("invalid message")
 
-// EncodeHost marshals a host message to its text frame.
+type wireType struct {
+	T string `json:"t"`
+}
+
+type wireSizeMessage struct {
+	wireType
+	Size
+}
+
 func EncodeHost(m HostMessage) []byte {
 	var v any
 	switch m := m.(type) {
@@ -108,15 +98,9 @@ func EncodeHost(m HostMessage) []byte {
 			View    ViewConfig  `json:"view"`
 		}{"attached", m.Session, m.Size, m.Title, m.View}
 	case Snapshot:
-		v = struct {
-			T string `json:"t"`
-		}{"snapshot"}
+		v = wireType{"snapshot"}
 	case Resized:
-		v = struct {
-			T    string `json:"t"`
-			Cols int    `json:"cols"`
-			Rows int    `json:"rows"`
-		}{"size", m.Size.Cols, m.Size.Rows}
+		v = wireSizeMessage{wireType{"size"}, m.Size}
 	case Title:
 		v = struct {
 			T     string `json:"t"`
@@ -140,38 +124,29 @@ func EncodeHost(m HostMessage) []byte {
 	default:
 		panic(fmt.Sprintf("protocol: unknown host message %T", m))
 	}
-	b, err := json.Marshal(v)
-	if err != nil {
-		panic(err) // only plain strings and ints are marshalled
-	}
-	return b
+	return encode(v)
 }
 
-// EncodeView marshals a view message to its text frame.
 func EncodeView(m ViewMessage) []byte {
 	var v any
 	switch m := m.(type) {
 	case Resize:
-		v = struct {
-			T    string `json:"t"`
-			Cols int    `json:"cols"`
-			Rows int    `json:"rows"`
-		}{"resize", m.Size.Cols, m.Size.Rows}
+		v = wireSizeMessage{wireType{"resize"}, m.Size}
 	case OpenEditor:
-		v = struct {
-			T string `json:"t"`
-		}{"open-editor"}
+		v = wireType{"open-editor"}
 	default:
 		panic(fmt.Sprintf("protocol: unknown view message %T", m))
 	}
+	return encode(v)
+}
+
+func encode(v any) []byte {
 	b, err := json.Marshal(v)
 	if err != nil {
 		panic(err)
 	}
 	return b
 }
-
-// Wire shapes for decoding: pointers mark required fields.
 
 type wireSize struct {
 	Cols *json.RawMessage `json:"cols"`
@@ -219,7 +194,6 @@ func integer(n *json.RawMessage, field string, lo, hi int64) (int, error) {
 	if n == nil {
 		return 0, invalid("missing %s", field)
 	}
-	// RawMessage keeps quoted strings, so "80" is rejected instead of coerced.
 	v, err := json.Number(*n).Int64()
 	if err != nil || v < lo || v > hi {
 		return 0, invalid("%s must be an integer in [%d, %d]", field, lo, hi)
@@ -249,7 +223,6 @@ func size(w *wireSize) (Size, error) {
 	return Size{Cols: cols, Rows: rows}, nil
 }
 
-// DecodeHost parses a host-to-view text frame.
 func DecodeHost(raw []byte) (HostMessage, error) {
 	w, err := decodeWire(raw)
 	if err != nil {
@@ -324,7 +297,6 @@ func DecodeHost(raw []byte) (HostMessage, error) {
 	return nil, invalid("unknown host message %q", *w.T)
 }
 
-// DecodeView parses a view-to-host text frame.
 func DecodeView(raw []byte) (ViewMessage, error) {
 	w, err := decodeWire(raw)
 	if err != nil {

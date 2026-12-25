@@ -26,7 +26,6 @@ func startHost(t *testing.T, script string, env map[string]string) (*Host, strin
 	h, err := Start(Config{
 		Argv:                []string{"/bin/sh", "-c", script},
 		Env:                 os.Environ(),
-		Scrollback:          1000,
 		View:                protocol.ViewConfig{Scrollback: 1000},
 		TempDir:             tmp,
 		Getenv:              func(k string) string { return env[k] },
@@ -114,7 +113,7 @@ func TestEditorEndsWhenNoViewAttachesOrTheLastOneLeaves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitDone(t, h.Session(id)) // nobody attached within the timeout
+	waitDone(t, h.Session(id))
 
 	deadline := time.Now().Add(2 * time.Second)
 	var id2 string
@@ -160,7 +159,6 @@ func TestEditorThatFailsAtOnceStillReportsItsExitCode(t *testing.T) {
 	ed := h.Session(id)
 	waitDone(t, ed)
 
-	// The overlay attaches after the editor already failed: it gets the exit code, not a 404.
 	if h.Session(id) != ed {
 		t.Fatalf("Session(%q) was forgotten before any view attached", id)
 	}
@@ -184,7 +182,6 @@ func TestShutdownRemovesEditorFilesAndRefusesNewEditors(t *testing.T) {
 
 	h.Shutdown(0)
 
-	// main.go exits right after Shutdown, so nothing may be left behind.
 	if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
 		t.Fatalf("temp files %v left after Shutdown", entries)
 	}

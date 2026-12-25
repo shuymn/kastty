@@ -4,6 +4,5 @@ go 1.26.10
 
 require (
 	github.com/coder/websocket v1.8.17
-	github.com/creack/pty v1.1.24
-	go.mitchellh.com/libghostty v0.0.0-20261021212106-df1957cbff56
+	golang.org/x/sys v0.51.0
 )

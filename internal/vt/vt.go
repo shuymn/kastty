@@ -1,82 +1,42 @@
-// Package vt keeps the host-side terminal state for one PTY using libghostty-vt
-// (ADR 0017): the same VT engine the browser view runs, so a snapshot taken here
-// renders identically there.
 package vt
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"strings"
 
-	"go.mitchellh.com/libghostty"
+	"github.com/shuymn/kastty/internal/vt/ghostty"
 )
 
-// Nominal cell size in pixels. The host has no pixels, so the pixel sizes in
-// reports (such as in-band resize reports) are derived from these.
 const cellWidthPx, cellHeightPx = 8, 16
 
-// Mirror is a libghostty-vt terminal fed with everything the PTY writes.
-// It is not safe for concurrent use; the owning session serializes access.
+const oscForeground, oscBackground, oscCursor = 10, 11, 12
+
+const defaultCursorStyle = 2
+
+var errUnexpectedFormat = errors.New("alternate screen output has no tab stops")
+
 type Mirror struct {
-	term         *libghostty.Terminal
-	replies      bytes.Buffer
-	titleChanged bool
+	term *ghostty.Terminal
 }
 
-// New creates a mirror of the given size that keeps at least scrollbackLines
-// lines of history (libghostty allocates whole pages, so it may keep more).
 func New(cols, rows, scrollbackLines int) (*Mirror, error) {
-	m := &Mirror{}
-	c, r := dims(cols, rows)
-	term, err := libghostty.NewTerminal(
-		libghostty.WithSize(c, r),
-		libghostty.WithMaxScrollbackLines(uint(scrollbackLines)),
-		// Replies to queries in the output (cursor position, mode reports, …).
-		// The host is the only responder, however many views are attached.
-		libghostty.WithWritePty(
-			func(_ *libghostty.Terminal, data []byte) { m.replies.Write(data) },
-		),
-		libghostty.WithTitleChanged(func(*libghostty.Terminal) { m.titleChanged = true }),
-	)
+	term, err := ghostty.New(size(cols, rows), uint(scrollbackLines))
 	if err != nil {
-		return nil, fmt.Errorf("create terminal: %w", err)
+		return nil, err
 	}
-	if err := term.Resize(c, r, cellWidthPx, cellHeightPx); err != nil {
-		term.Close()
-		return nil, fmt.Errorf("size terminal: %w", err)
-	}
-	m.term = term
-	return m, nil
+	return &Mirror{term: term}, nil
 }
 
-// Write feeds PTY output. It returns the replies the terminal produced, which
-// the caller must write back to the PTY, and whether the title changed.
 func (m *Mirror) Write(p []byte) ([]byte, bool) {
-	m.replies.Reset()
-	m.titleChanged = false
-	m.term.VTWrite(p)
-	var replies []byte
-	if m.replies.Len() > 0 {
-		replies = bytes.Clone(m.replies.Bytes())
-	}
-	return replies, m.titleChanged
+	return m.term.Write(p)
 }
 
-// Resize changes the terminal size. Like Write, it returns replies for the
-// PTY: the in-band size report when the program enabled mode 2048.
 func (m *Mirror) Resize(cols, rows int) ([]byte, error) {
-	m.replies.Reset()
-	c, r := dims(cols, rows)
-	if err := m.term.Resize(c, r, cellWidthPx, cellHeightPx); err != nil {
-		return nil, fmt.Errorf("resize terminal: %w", err)
-	}
-	if m.replies.Len() == 0 {
-		return nil, nil
-	}
-	return bytes.Clone(m.replies.Bytes()), nil
+	return m.term.Resize(size(cols, rows))
 }
 
-// Title returns the current window title (OSC 0 / OSC 2).
 func (m *Mirror) Title() string {
 	title, err := m.term.Title()
 	if err != nil {
@@ -85,153 +45,126 @@ func (m *Mirror) Title() string {
 	return title
 }
 
-// Snapshot returns VT bytes that recreate the current state on a fresh
-// terminal of the same size: scrollback, screen, modes, cursor and title.
 func (m *Mirror) Snapshot() ([]byte, error) {
-	var b bytes.Buffer
-	alt, err := m.onAlternateScreen()
+	screens, err := m.formatScreens()
 	if err != nil {
-		return nil, err
-	}
-	if alt {
-		// The formatter only sees the active screen. Emit the primary screen
-		// from a clone switched back to it first; the alternate-screen output
-		// that follows starts with its modes (including ?1049h), so it lands on
-		// a fresh alternate screen and saves the primary cursor for when the
-		// program exits.
-		err := m.withPrimaryClone(func(primary *libghostty.Terminal) error {
-			return formatVT(&b, primary)
-		})
-		if err != nil {
-			return nil, err
-		}
-	}
-	if err := formatVT(&b, m.term); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("format screens: %w", err)
 	}
 	if title := m.Title(); title != "" {
-		// The formatter does not emit the title.
-		fmt.Fprintf(&b, "\x1b]2;%s\x1b\\", stripControls(title))
+		screens = fmt.Appendf(screens, "\x1b]2;%s\x1b\\", stripControls(title))
 	}
-	return b.Bytes(), nil
+	colors, err := m.term.Colors()
+	if err != nil {
+		return nil, fmt.Errorf("read colors: %w", err)
+	}
+	screens = appendColor(screens, oscForeground, colors.Foreground)
+	screens = appendColor(screens, oscBackground, colors.Background)
+	screens = appendColor(screens, oscCursor, colors.Cursor)
+	style, err := m.term.CursorStyle()
+	if err != nil {
+		return nil, fmt.Errorf("read cursor style: %w", err)
+	}
+	if style != defaultCursorStyle {
+		screens = fmt.Appendf(screens, "\x1b[%d q", style)
+	}
+	return m.term.AppendContinuation(screens)
 }
 
-// PlainText returns the primary screen and its scrollback as plain text, with
-// soft-wrapped rows joined, trailing whitespace trimmed and trailing blank lines
-// dropped. It ends with a newline unless empty. This is what the editor opens.
 func (m *Mirror) PlainText() (string, error) {
-	alt, err := m.onAlternateScreen()
+	text, err := m.withPrimary(func(t *ghostty.Terminal) ([]byte, error) {
+		return t.FormatPlain(true)
+	})
 	if err != nil {
 		return "", err
 	}
-	var text []byte
-	plain := func(t *libghostty.Terminal) error {
-		var err error
-		text, err = format(t, libghostty.FormatterFormatPlain,
-			libghostty.WithFormatterUnwrap(true),
-			libghostty.WithFormatterTrim(true),
-		)
-		return err
+	var out strings.Builder
+	out.Grow(len(text) + 1)
+	lastNonBlank := 0
+	for line := range bytes.Lines(text) {
+		line = bytes.TrimRight(line, " \t\n")
+		out.Write(line)
+		out.WriteByte('\n')
+		if len(line) != 0 {
+			lastNonBlank = out.Len()
+		}
 	}
-	if alt {
-		err = m.withPrimaryClone(plain)
-	} else {
-		err = plain(m.term)
-	}
-	if err != nil {
-		return "", fmt.Errorf("format plain text: %w", err)
-	}
-	lines := strings.Split(string(text), "\n")
-	for i, line := range lines {
-		lines[i] = strings.TrimRight(line, " \t")
-	}
-	for len(lines) > 0 && lines[len(lines)-1] == "" {
-		lines = lines[:len(lines)-1]
-	}
-	if len(lines) == 0 {
-		return "", nil
-	}
-	return strings.Join(lines, "\n") + "\n", nil
+	return out.String()[:lastNonBlank], nil
 }
 
-// Close releases the terminal.
 func (m *Mirror) Close() {
 	m.term.Close()
 }
 
-func (m *Mirror) onAlternateScreen() (bool, error) {
-	screen, err := m.term.ActiveScreen()
+func (m *Mirror) formatScreens() ([]byte, error) {
+	unwrap, err := m.term.PrivateMode(ghostty.ModeWraparound)
 	if err != nil {
-		return false, fmt.Errorf("active screen: %w", err)
+		return nil, fmt.Errorf("read wraparound: %w", err)
 	}
-	return screen == libghostty.ScreenAlternate, nil
+	return m.withPrimary(func(primary *ghostty.Terminal) ([]byte, error) {
+		first, err := primary.FormatVT(unwrap)
+		if err != nil || primary == m.term {
+			return first, err
+		}
+		alternate, err := m.term.FormatVT(unwrap)
+		if err != nil {
+			return nil, err
+		}
+		return joinScreens(first, alternate)
+	})
 }
 
-// withPrimaryClone runs fn on a copy of the terminal switched to the primary screen.
-func (m *Mirror) withPrimaryClone(fn func(*libghostty.Terminal) error) error {
-	encoded, err := m.term.Snapshot()
+func (m *Mirror) withPrimary(format func(*ghostty.Terminal) ([]byte, error)) ([]byte, error) {
+	alternate, err := m.term.OnAlternateScreen()
 	if err != nil {
-		return fmt.Errorf("encode terminal: %w", err)
+		return nil, err
 	}
-	decoder, err := libghostty.NewSnapshotDecoderBytes(encoded)
+	if !alternate {
+		return format(m.term)
+	}
+	primary, err := m.term.Clone()
 	if err != nil {
-		return fmt.Errorf("decode terminal: %w", err)
+		return nil, fmt.Errorf("copy terminal: %w", err)
 	}
-	defer decoder.Close()
-	clone, err := decoder.Decode()
-	if err != nil {
-		return fmt.Errorf("decode terminal: %w", err)
-	}
-	defer clone.Close()
-	clone.VTWrite([]byte("\x1b[?1049l"))
-	return fn(clone)
+	defer primary.Close()
+	primary.Write([]byte("\x1b[?1049l"))
+	return format(primary)
 }
 
-func dims(cols, rows int) (uint16, uint16) {
-	//nolint:gosec // G115: callers pass sizes within protocol.MaxDimension
-	return uint16(cols), uint16(rows)
-}
-
-func formatVT(b *bytes.Buffer, t *libghostty.Terminal) error {
-	full, err := format(t, libghostty.FormatterFormatVT,
-		libghostty.WithFormatterExtraModes(true),
-		libghostty.WithFormatterExtraScrollingRegion(true),
-		libghostty.WithFormatterExtraTabstops(true),
-		libghostty.WithFormatterExtraKeyboard(true),
-		libghostty.WithFormatterExtraCursor(true),
-		libghostty.WithFormatterExtraStyle(true),
-		libghostty.WithFormatterExtraHyperlink(true),
-		libghostty.WithFormatterExtraKittyKeyboard(true),
-		libghostty.WithFormatterExtraCharsets(true),
-		// No palette: ghostty-web 0.4.0 cannot parse OSC 4 "rgb:" values.
+// The formatter enters the alternate screen before setting tab stops and assumes a fresh pen and scroll region.
+func joinScreens(primary, alternate []byte) ([]byte, error) {
+	const (
+		tabStops  = "\x1b[3g"
+		resetPen  = "\x1b[0m\x1b]8;;\x1b\\\x1b(B\x1b)B\x1b*B\x1b+B\x0f"
+		resetArea = "\x1b[r"
 	)
-	if err != nil {
-		return err
+	modes, content, found := bytes.Cut(alternate, []byte(tabStops))
+	if !found {
+		return nil, errUnexpectedFormat
 	}
-	b.Write(full)
-	return nil
+	return bytes.Join(
+		[][]byte{primary, modes, []byte(resetPen + resetArea + tabStops), content},
+		nil,
+	), nil
 }
 
-func format(
-	t *libghostty.Terminal,
-	f libghostty.FormatterFormat,
-	opts ...libghostty.FormatterOption,
-) ([]byte, error) {
-	fm, err := libghostty.NewFormatter(
-		t,
-		append([]libghostty.FormatterOption{libghostty.WithFormatterFormat(f)}, opts...)...)
-	if err != nil {
-		return nil, fmt.Errorf("create formatter: %w", err)
+func size(cols, rows int) ghostty.Size {
+	return ghostty.Size{
+		//nolint:gosec // G115: callers pass sizes within protocol.MaxDimension
+		Cols: uint16(cols),
+		//nolint:gosec // G115: callers pass sizes within protocol.MaxDimension
+		Rows:       uint16(rows),
+		CellWidth:  cellWidthPx,
+		CellHeight: cellHeightPx,
 	}
-	defer fm.Close()
-	out, err := fm.Format()
-	if err != nil {
-		return nil, fmt.Errorf("format terminal: %w", err)
-	}
-	return out, nil
 }
 
-// stripControls removes C0/C1 controls so a title cannot terminate the OSC early.
+func appendColor(dst []byte, osc int, color *ghostty.RGB) []byte {
+	if color == nil {
+		return dst
+	}
+	return fmt.Appendf(dst, "\x1b]%d;rgb:%02x/%02x/%02x\x1b\\", osc, color.R, color.G, color.B)
+}
+
 func stripControls(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {

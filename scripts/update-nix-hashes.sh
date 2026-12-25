@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
-# Refresh the fixed-output hashes in nix/package.nix: the view's node_modules (bun.lock) and the
-# Go module vendor directory (go.sum). Nix reports the right hash when a build uses a fake one.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 file=nix/package.nix
 
-# refresh <attribute in nix/package.nix> <flake attribute whose build fetches it>
+# Nix reports the correct fixed-output hash in its mismatch diagnostic.
 refresh() {
   local name=$1 attr=$2 tmp got
   tmp=$(mktemp)
