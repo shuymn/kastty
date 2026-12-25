@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [0019](0019-direct-libghostty-vt-pty-and-xterm-view.md)
 
 ## Context
 

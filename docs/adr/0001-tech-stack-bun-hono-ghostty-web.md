@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (Web framework 部分は [0008](0008-remove-hono-use-bun-native.md)、PTY 部分は [0009](0009-replace-bun-terminal-with-bun-pty.md) により Superseded。その後 Runtime と PTY の部分は [0018](0018-go-host-and-typescript-view.md) により Superseded)
+Accepted (Web framework 部分は [0008](0008-remove-hono-use-bun-native.md)、PTY 部分は [0009](0009-replace-bun-terminal-with-bun-pty.md) により Superseded。その後 Runtime と PTY の部分は [0018](0018-go-host-and-typescript-view.md)、Terminal rendering の部分は [0019](0019-direct-libghostty-vt-pty-and-xterm-view.md) により Superseded)
 
 ## Context
 
