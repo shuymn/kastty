@@ -61,7 +61,7 @@ let
     # Fixup would patch the output and make its hash unstable.
     dontFixup = true;
 
-    outputHash = "sha256-ueRjVYYYziLyZfp6hbacBneF3R4a6DV8jYTzV0XM3KI=";
+    outputHash = "sha256-FZWZVulf/9aoX08bhnzCBKxilMpMLEUjNCX7kEEPkzI=";
     outputHashMode = "recursive";
   };
 
