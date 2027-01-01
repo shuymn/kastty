@@ -5,7 +5,7 @@
     "": {
       "name": "kastty",
       "dependencies": {
-        "@fontsource-variable/m-plus-1-code": "^5.2.9",
+        "@fontsource-variable/m-plus-1-code": "^6.0.0",
         "@xterm/addon-fit": "^0.11.0",
         "@xterm/addon-unicode-graphemes": "^0.4.0",
         "@xterm/addon-webgl": "^0.19.0",
@@ -89,7 +89,7 @@
 
     "@conventional-changelog/template": ["@conventional-changelog/template@1.4.0", "https://npm.flatt.tech/@conventional-changelog/template/-/template-1.4.0.tgz", {}, "sha512-aalGyl7dbB5PArRebDIX43ZvBlXrYm9uWzGJ26t+4SzJVPsOuvfILGGbw5X4yX7i50YEmJ8zvbiWnqH/AAnZqg=="],
 
-    "@fontsource-variable/m-plus-1-code": ["@fontsource-variable/m-plus-1-code@5.3.0", "https://npm.flatt.tech/@fontsource-variable/m-plus-1-code/-/m-plus-1-code-5.3.0.tgz", {}, "sha512-1mK4KAFWqQigzMTuAbRE8UBypigEcTbZ5X0fJs0rNwD50yfXgu1o8qNTSx5kg2JW/kpy5mN62acz9RUOYVdRQQ=="],
+    "@fontsource-variable/m-plus-1-code": ["@fontsource-variable/m-plus-1-code@6.0.1", "https://npm.flatt.tech/@fontsource-variable/m-plus-1-code/-/m-plus-1-code-6.0.1.tgz", {}, "sha512-kpb97EP4/PErRLPLxcBP3yXpIewhHr4edD8o9NIWKgdlFG/5dOHboSVbGYJqjIrdmzvr9nhr2Q5MsFIlz/vvtw=="],
 
     "@simple-libs/child-process-utils": ["@simple-libs/child-process-utils@2.0.0", "https://npm.flatt.tech/@simple-libs/child-process-utils/-/child-process-utils-2.0.0.tgz", { "dependencies": { "@simple-libs/stream-utils": "^2.0.0" } }, "sha512-dvNoRKLijXnD0XoJAz94pbNuB5GQgDr55UhpSPhffDkTT0Cmcqh9jSCOtwfT2d4H6MI9E7c4SgtMuJXZ6F3c6A=="],
 
